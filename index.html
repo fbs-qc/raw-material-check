@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>原料投入チェック</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #1a56db;
+      --primary-dark: #1e429f;
+      --ok: #059669;
+      --ok-bg: #ecfdf5;
+      --ng: #dc2626;
+      --ng-bg: #fef2f2;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+    }
+    *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 48px;
+    }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+    }
+    header h1 { margin: 0; font-size: 1.1rem; display: flex; align-items: center; gap: 6px; }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .btn-header {
+      background: rgba(255,255,255,0.22);
+      border: none;
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .sync-badge {
+      font-size: 0.72rem;
+      background: rgba(255,255,255,0.2);
+      padding: 4px 8px;
+      border-radius: 999px;
+    }
+    .container { max-width: 600px; margin: 0 auto; padding: 14px; }
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+      border: 1px solid var(--border);
+    }
+    .section-title {
+      font-size: 0.92rem;
+      font-weight: bold;
+      color: var(--muted);
+      margin: 0 0 10px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .btn {
+      width: 100%;
+      padding: 13px;
+      border-radius: 12px;
+      border: none;
+      font-size: 0.98rem;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn:active { transform: scale(0.97); opacity: 0.9; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-ok { background: var(--ok); color: #fff; }
+    .btn-ng { background: var(--ng); color: #fff; }
+    .btn-sub { background: #e5e7eb; color: var(--text); }
+
+    label { display: block; font-size: 0.9rem; font-weight: bold; margin: 12px 0 6px; }
+    select {
+      width: 100%;
+      padding: 12px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 1rem;
+      background: #fff;
+    }
+    .chip-group {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+      gap: 8px;
+    }
+    .chip {
+      padding: 13px 8px;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      text-align: center;
+      font-weight: bold;
+      background: #fff;
+      cursor: pointer;
+      font-size: 0.95rem;
+    }
+    .chip.active {
+      border-color: var(--primary);
+      background: #eff6ff;
+      color: var(--primary-dark);
+    }
+    .hint-text { font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+
+    .batch-stepper { display: flex; align-items: center; gap: 8px; }
+    .step-btn {
+      width: 48px; height: 46px; border-radius: 10px; border: 1.5px solid #cbd5e1;
+      background: #f8fafc; font-size: 1.15rem; font-weight: bold; cursor: pointer; flex-shrink: 0;
+    }
+    .batch-display {
+      flex: 1; height: 46px; border: 2px solid var(--primary); border-radius: 10px;
+      background: #eff6ff; color: var(--primary-dark); font-size: 1.2rem; font-weight: bold;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .preset-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 8px; }
+    .preset-btn {
+      padding: 8px 2px; border-radius: 8px; border: 1.5px solid var(--border);
+      background: #fff; font-weight: bold; font-size: 0.88rem; cursor: pointer;
+    }
+    .preset-btn.active { border-color: var(--primary); background: var(--primary); color: #fff; }
+
+    .keypad-box {
+      margin-top: 8px;
+      padding: 8px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      max-width: 340px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .keypad-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.74rem; color: var(--muted); margin-bottom: 6px; font-weight: bold;
+    }
+    .keypad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    .key-btn {
+      height: 38px; border-radius: 8px; border: 1px solid #cbd5e1;
+      background: #fff; font-size: 1rem; font-weight: bold; cursor: pointer;
+    }
+    .key-btn:active { background: #dbeafe; }
+    .key-btn.action { background: #e5e7eb; font-size: 0.82rem; }
+    .alpha-grid {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 6px;
+    }
+    .alpha-btn {
+      height: 32px; border-radius: 7px; border: 1px solid #93c5fd;
+      background: #eff6ff; color: var(--primary-dark); font-size: 0.84rem; font-weight: bold; cursor: pointer;
+    }
+    .az-panel {
+      margin-top: 6px;
+      padding: 8px;
+      border-radius: 10px;
+      background: #eff6ff;
+      border: 1.5px solid #93c5fd;
+    }
+    .az-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+    .az-btn {
+      height: 36px;
+      border-radius: 7px;
+      border: 1px solid #93c5fd;
+      background: #fff;
+      color: var(--primary-dark);
+      font-size: 0.9rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .az-btn:active { background: #bfdbfe; }
+    .az-close-btn {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: none;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.98rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .suggest-box {
+      margin-top: 8px; border: 1px solid #bfdbfe; background: #eff6ff;
+      border-radius: 10px; padding: 6px;
+    }
+    .suggest-title { font-size: 0.74rem; color: var(--primary-dark); font-weight: bold; margin-bottom: 4px; }
+    .suggest-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 7px 9px; background: #fff; border-radius: 8px; margin-bottom: 4px;
+      font-size: 0.86rem; cursor: pointer; border: 1px solid #dbeafe;
+    }
+    .suggest-item:last-child { margin-bottom: 0; }
+
+    .plan-item {
+      border: 1.5px solid var(--border); border-radius: 12px; padding: 12px;
+      margin-bottom: 10px; cursor: pointer; background: #fff;
+    }
+    .plan-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: bold; }
+    .badge-blue { background: #dbeafe; color: #1e40af; }
+    .badge-green { background: #d1fae5; color: #065f46; }
+    .badge-red { background: #fee2e2; color: #991b1b; }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+
+    .status-banner {
+      background: linear-gradient(135deg, #1e40af, #1a56db);
+      color: #fff; border-radius: 14px; padding: 16px; margin-bottom: 12px;
+    }
+    .status-meta { font-size: 0.9rem; opacity: 0.95; display: flex; justify-content: space-between; margin-bottom: 8px; }
+    .next-target-box { background: rgba(255,255,255,0.16); border-radius: 12px; padding: 12px; margin-top: 8px; }
+    .next-name { font-size: 1.25rem; font-weight: bold; margin: 4px 0; word-break: break-all; }
+    .next-sub { font-size: 0.95rem; display: flex; justify-content: space-between; opacity: 0.95; }
+    .batch-alert {
+      background: var(--warn-bg); border: 2px solid var(--warn); color: #92400e;
+      border-radius: 12px; padding: 12px; margin-bottom: 12px; font-weight: bold;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .batch-switch-banner {
+      background: var(--ok-bg); border: 2px solid var(--ok); color: #065f46;
+      border-radius: 12px; padding: 12px; margin-bottom: 12px; font-weight: bold;
+      display: flex; align-items: center; gap: 8px;
+    }
+    #reader { width: 100%; border-radius: 12px; overflow: hidden; margin-top: 10px; border: 2px solid var(--primary); }
+    .code-display {
+      width: 100%; min-height: 44px; padding: 8px 12px; border: 1.5px solid #cbd5e1;
+      border-radius: 10px; background: #fff; font-size: 1rem; font-weight: bold;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer;
+    }
+
+    .recipe-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 8px; border-bottom: 1px solid var(--border); gap: 8px; cursor: pointer;
+    }
+    .recipe-row.is-next { background: #eff6ff; border-left: 5px solid var(--primary); border-radius: 8px; font-weight: bold; }
+    .recipe-row.is-ok { color: #6b7280; }
+    .recipe-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+    .recipe-num {
+      width: 26px; height: 26px; border-radius: 50%; background: #e5e7eb;
+      display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: bold; flex-shrink: 0;
+    }
+    .recipe-row.is-ok .recipe-num { background: var(--ok); color: #fff; }
+    .recipe-row.is-next .recipe-num { background: var(--primary); color: #fff; }
+    .recipe-name { font-size: 0.92rem; word-break: break-all; }
+    .recipe-lot-chip {
+      font-size: 0.74rem; padding: 3px 8px; border-radius: 999px; font-weight: bold;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .lot-missing { background: #fee2e2; color: #991b1b; }
+    .lot-set { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .recipe-amount { font-size: 0.82rem; white-space: nowrap; text-align: right; }
+
+    .ok-toast {
+      position: fixed; top: 66px; left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      width: calc(100% - 28px); max-width: 560px; background: #059669; color: #fff;
+      padding: 14px 16px; border-radius: 12px; font-weight: bold; font-size: 1rem;
+      box-shadow: 0 8px 24px rgba(5,150,105,0.4); z-index: 2500; opacity: 0;
+      pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease;
+      text-align: center; line-height: 1.4;
+    }
+    .ok-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: none;
+      align-items: center; justify-content: center; z-index: 2000; padding: 16px;
+    }
+    .overlay.show { display: flex; }
+    .modal {
+      background: #fff; border-radius: 18px; width: 100%; max-width: 420px;
+      padding: 20px; text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.32);
+    }
+    .modal-ng { border: 5px solid var(--ng); background: var(--ng-bg); }
+    .modal-lot { border: 4px solid var(--warn); }
+    .modal-icon { font-size: 2.6rem; margin-bottom: 4px; }
+    .modal-title { font-size: 1.25rem; font-weight: bold; margin: 0 0 6px; }
+    .modal-body { font-size: 0.92rem; margin-bottom: 12px; line-height: 1.45; }
+    .diff-box {
+      background: #fff; border-radius: 10px; padding: 12px; text-align: left;
+      margin: 10px 0 14px; border: 1px solid #fecaca; font-size: 0.9rem;
+    }
+    .lot-preview {
+      width: 100%; padding: 10px 12px; border: 2px solid var(--primary);
+      border-radius: 10px; background: #eff6ff; font-size: 1.15rem; font-weight: bold;
+      text-align: center; margin-bottom: 8px; min-height: 46px;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    .loading {
+      position: fixed; inset: 0; background: rgba(255,255,255,0.88); display: none;
+      align-items: center; justify-content: center; z-index: 1500;
+      font-weight: bold; font-size: 1.1rem; color: var(--primary);
+    }
+    .loading.show { display: flex; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📋 原料投入チェック</h1>
+  <div class="header-actions">
+    <span id="sync-status" class="sync-badge hidden">保存中...</span>
+    <button id="btn-home" class="btn-header hidden" onclick="goHome()">🏠 ホーム</button>
+  </div>
+</header>
+
+<div id="ok-toast" class="ok-toast"></div>
+<div id="loading" class="loading">⏳ 初回データ読み込み中...</div>
+
+<div class="container">
+  <!-- 画面1：ホーム -->
+  <div id="view-home">
+    <div class="card">
+      <div class="section-title">🚀 新しく生産を始める</div>
+      <button class="btn btn-primary" onclick="openNewPlan()">➕ 新規の生産計画を登録する</button>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div class="section-title" style="margin:0;">🕒 最近の生産計画（タップして再開）</div>
+        <button class="btn-sub" style="border:none; border-radius:8px; padding:6px 10px; font-size:0.78rem; font-weight:bold; cursor:pointer;" onclick="reloadFromServer()">🔄 更新</button>
+      </div>
+      <div id="plan-list">読み込み中...</div>
+    </div>
+  </div>
+
+  <!-- 画面2：新規生産計画 -->
+  <div id="view-new" class="hidden">
+    <div class="card">
+      <div class="section-title">📝 新規生産計画の登録</div>
+
+      <label>① ライン名を選択</label>
+      <div id="line-chips" class="chip-group"></div>
+
+      <label>② 1バッチ目の開始ミキサーを選択</label>
+      <div id="equip-chips" class="chip-group">
+        <div class="hint-text">先にライン名を選んでください</div>
+      </div>
+      <div id="mixer-pair-hint" class="hint-text hidden"></div>
+
+      <label>③ 製品名を選択</label>
+      <select id="select-product">
+        <option value="">先にライン名を選んでください</option>
+      </select>
+
+      <label>④ 予定バッチ数（初期0：1以上を入力）</label>
+      <div class="batch-stepper">
+        <button type="button" class="step-btn" onclick="stepBatch(-1)">↓</button>
+        <div id="batch-display" class="batch-display" onclick="openKeypad('batch')">0 バッチ</div>
+        <button type="button" class="step-btn" onclick="stepBatch(1)">↑</button>
+      </div>
+      <input type="hidden" id="input-batches" value="0">
+
+      <div class="preset-row" id="batch-presets">
+        <button type="button" class="preset-btn" onclick="setBatchPreset(1)">1</button>
+        <button type="button" class="preset-btn" onclick="setBatchPreset(3)">3</button>
+        <button type="button" class="preset-btn" onclick="setBatchPreset(5)">5</button>
+        <button type="button" class="preset-btn" onclick="setBatchPreset(10)">10</button>
+        <button type="button" class="preset-btn" onclick="setBatchPreset(15)">15</button>
+        <button type="button" class="preset-btn" onclick="setBatchPreset(20)">20</button>
+      </div>
+
+      <div id="keypad-batch-host"></div>
+
+      <div style="display:flex; gap:10px; margin-top:20px;">
+        <button class="btn btn-sub" style="flex:1" onclick="goHome()">↩️ 戻る</button>
+        <button class="btn btn-primary" style="flex:2" onclick="submitNewPlan()">✅ 開始する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 画面3：スキャン・照合 -->
+  <div id="view-scan" class="hidden">
+    <div id="batch-switched-banner" class="batch-switch-banner hidden">
+      <span>🔄</span>
+      <span id="batch-switched-text"></span>
+    </div>
+
+    <div id="last-step-banner" class="batch-alert hidden">
+      <span>🔔</span>
+      <span id="last-step-text"></span>
+    </div>
+
+    <div class="status-banner">
+      <div class="status-meta">
+        <span id="sc-line-eq" style="font-weight:bold;"></span>
+        <span id="sc-batch-info" style="font-weight:bold;"></span>
+      </div>
+      <div id="sc-product" style="font-size:1.05rem; font-weight:bold; margin-bottom:6px;"></div>
+
+      <div id="next-target-area" class="next-target-box">
+        <div style="font-size:0.82rem; opacity:0.9;">次に投入する原料（手順 <span id="sc-next-step"></span>）</div>
+        <div id="sc-next-name" class="next-name"></div>
+        <div class="next-sub">
+          <span>目標量：<strong id="sc-next-amount"></strong> g</span>
+          <span>コード：<strong id="sc-next-code"></strong></span>
+        </div>
+      </div>
+
+      <div id="completed-area" class="next-target-box hidden" style="text-align:center; background:rgba(5,150,105,0.92);">
+        <div style="font-size:1.4rem; font-weight:bold;">🎉 全バッチ完了！</div>
+        <div style="font-size:0.9rem; margin-top:4px;">予定の原料投入がすべて終わりました。</div>
+      </div>
+    </div>
+
+    <div id="scan-control-card" class="card">
+      <div class="section-title">📷 QRコード／リーダーで照合</div>
+      <button id="btn-toggle-cam" class="btn btn-primary" onclick="toggleCamera()">📷 カメラを起動してスキャン</button>
+      <div id="reader" class="hidden"></div>
+
+      <label style="margin-top:14px;">⌨️ 手入力補助（数字3桁以上で候補表示）</label>
+      <div class="code-display" onclick="openKeypad('code')">
+        <span id="manual-code-text" style="color:var(--muted);">タップしてテンキーを開く</span>
+        <button type="button" class="btn btn-ok" style="width:auto; padding:6px 14px; font-size:0.86rem;" onclick="event.stopPropagation(); submitManualCode();">照合</button>
+      </div>
+      <input type="hidden" id="input-manual-code" value="">
+
+      <div id="suggest-box" class="suggest-box hidden">
+        <div class="suggest-title">候補（タップで照合）</div>
+        <div id="suggest-list"></div>
+      </div>
+
+      <div id="keypad-code-host"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">
+        <span>📋 投入手順＆ロット（行タップで登録・切替）</span>
+        <span id="lot-missing-badge" class="badge badge-warn hidden"></span>
+      </div>
+      <div id="recipe-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">🗂️ 直近の照合履歴（OK / NG）</div>
+      <div id="log-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- コンパクト共有アプリ内テンキー -->
+<div id="shared-keypad" class="keypad-box hidden">
+  <div class="keypad-head">
+    <span id="keypad-title">テンキー</span>
+    <button type="button" class="btn-sub" style="border:none; border-radius:6px; padding:2px 7px; font-size:0.72rem; font-weight:bold; cursor:pointer;" onclick="closeKeypad()">閉じる</button>
+  </div>
+
+  <div id="keypad-num-area">
+    <div id="keypad-alpha-row" class="alpha-grid hidden"></div>
+    <div class="keypad-grid">
+      <button type="button" class="key-btn" onclick="pressKey('1')">1</button>
+      <button type="button" class="key-btn" onclick="pressKey('2')">2</button>
+      <button type="button" class="key-btn" onclick="pressKey('3')">3</button>
+      <button type="button" class="key-btn" onclick="pressKey('4')">4</button>
+      <button type="button" class="key-btn" onclick="pressKey('5')">5</button>
+      <button type="button" class="key-btn" onclick="pressKey('6')">6</button>
+      <button type="button" class="key-btn" onclick="pressKey('7')">7</button>
+      <button type="button" class="key-btn" onclick="pressKey('8')">8</button>
+      <button type="button" class="key-btn" onclick="pressKey('9')">9</button>
+      <button type="button" class="key-btn action" onclick="clearKeypadTarget()">クリア</button>
+      <button type="button" class="key-btn" onclick="pressKey('0')">0</button>
+      <button type="button" class="key-btn action" onclick="backspaceKeypadTarget()">⌫</button>
+    </div>
+    <div id="keypad-lot-switch-row" class="hidden" style="margin-top:6px;">
+      <button type="button" class="btn btn-sub" style="padding:10px; font-size:0.9rem; border:1px solid #cbd5e1;" onclick="toggleLotAlphaMode()">🔤 A〜Z を入力する</button>
+    </div>
+  </div>
+
+  <div id="keypad-az-area" class="az-panel hidden">
+    <div id="az-grid" class="az-grid"></div>
+    <button type="button" class="az-close-btn" onclick="toggleLotAlphaMode()">閉じる（数字テンキーに戻る）</button>
+  </div>
+
+  <div id="keypad-confirm-row" class="hidden" style="margin-top:6px;">
+    <button type="button" class="btn btn-ok" style="padding:8px; font-size:0.88rem;" onclick="submitManualCode()">このコードで照合</button>
+  </div>
+</div>
+
+<!-- ロット登録・切替モーダル -->
+<div id="modal-lot" class="overlay">
+  <div class="modal modal-lot">
+    <div class="modal-icon">🏷️</div>
+    <div id="modal-lot-title" class="modal-title" style="color:#92400e;">ロットを入力してください</div>
+    <div id="modal-lot-sub" class="modal-body">基本は年月日（例: 20270315）。英字は「A〜Z を入力する」で切替。</div>
+    <div id="modal-lot-preview" class="lot-preview"></div>
+    <div id="keypad-lot-host"></div>
+    <div style="display:flex; gap:8px; margin-top:12px;">
+      <button type="button" id="btn-lot-later" class="btn btn-sub" style="flex:1; padding:10px; font-size:0.9rem;" onclick="closeLotModal()">あとで</button>
+      <button type="button" class="btn btn-ok" style="flex:2; padding:10px; font-size:0.9rem;" onclick="saveLotFromModal()">保存する</button>
+    </div>
+  </div>
+</div>
+
+<!-- NG警告モーダル -->
+<div id="modal-ng" class="overlay">
+  <div class="modal modal-ng">
+    <div class="modal-icon">🚨</div>
+    <div class="modal-title" style="color:var(--ng);">原料が違います！</div>
+    <div class="modal-body">投入しないでください。<br>内容を確認して履歴を残してください。</div>
+    <div id="modal-ng-diff" class="diff-box"></div>
+    <button type="button" class="btn btn-ng" style="position:relative; z-index:2001;" ontouchend="confirmAndLogNg(); return false;" onclick="confirmAndLogNg();">⚠️ 確認しました（履歴を残してやり直す）</button>
+  </div>
+</div>
+
+<script>
+  var GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwctZrUvQKlafBjbLSkFz3vFABzadnf0yIYjn3HXzmQ_F9j7dYm7oIVKD-S8hyzz3GM/exec';
+  var IS_INSIDE_GAS = (typeof google !== 'undefined' && google.script && google.script.run);
+
+  var LINE_MIXER_PAIRS = {
+    'AD': ['№ 4 ミキサー', '№ 5 ミキサー'],
+    'CWC': ['№ 2 ミキサー', '№ 3 ミキサー'],
+    'P': ['№ 1 ミキサー', '№ 6 ミキサー']
+  };
+
+  var DEBUG_PRODUCT_NAME = 'デバッグ';
+  var DEBUG_RECIPE = [
+    { step: 1, name: 'デバッグ原料A', amountG: 100, expectedCode: 'DBG001' },
+    { step: 2, name: 'デバッグ原料B', amountG: 200, expectedCode: 'DBG002' }
+  ];
+
+  var db = null;
+  var selectedLine = '';
+  var selectedEquip = '';
+  var currentPlanObj = null;
+  var pendingNgData = null;
+  var pendingSyncCount = 0;
+  var html5Qrcode = null;
+  var isCameraRunning = false;
+  var scanCooldown = false;
+  var toastTimer = null;
+  var activeKeypadMode = null;
+  var lotAlphaMode = false;
+  var lotDraftValue = '';
+  var lotTargetItem = null;
+  var lotReminderQueue = [];
+
+  document.addEventListener('DOMContentLoaded', function() {
+    reloadFromServer();
+  });
+
+  function isDebugPlan(plan) {
+    return !!(plan && String(plan.line || '').toUpperCase().indexOf('AD') !== -1 && plan.product === DEBUG_PRODUCT_NAME);
+  }
+
+  function setBatchValue(val) {
+    var num = Math.max(0, Math.min(99, Number(val) || 0));
+    document.getElementById('input-batches').value = String(num);
+    document.getElementById('batch-display').textContent = num + ' バッチ';
+    var presets = [1, 3, 5, 10, 15, 20];
+    var btns = document.querySelectorAll('#batch-presets .preset-btn');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('active', presets[i] === num);
+    }
+  }
+
+  function stepBatch(delta) {
+    var cur = Number(document.getElementById('input-batches').value) || 0;
+    setBatchValue(cur + delta);
+  }
+
+  function setBatchPreset(val) { setBatchValue(val); }
+
+  function openKeypad(mode) {
+    activeKeypadMode = mode;
+    var kp = document.getElementById('shared-keypad');
+    var hostId = mode === 'batch' ? 'keypad-batch-host' : (mode === 'lot' ? 'keypad-lot-host' : 'keypad-code-host');
+    document.getElementById(hostId).appendChild(kp);
+    kp.classList.remove('hidden');
+
+    var isCode = (mode === 'code');
+    var isLot = (mode === 'lot');
+    document.getElementById('keypad-title').textContent =
+      isCode ? 'コード入力テンキー' : (isLot ? 'ロット入力テンキー（基本は数字）' : 'バッチ数テンキー');
+    document.getElementById('keypad-confirm-row').classList.toggle('hidden', !isCode);
+    document.getElementById('keypad-lot-switch-row').classList.toggle('hidden', !isLot);
+
+    lotAlphaMode = false;
+    document.getElementById('keypad-num-area').classList.remove('hidden');
+    document.getElementById('keypad-az-area').classList.add('hidden');
+    renderAlphaButtons(isCode);
+  }
+
+  function renderAlphaButtons(showCodeRow) {
+    var row = document.getElementById('keypad-alpha-row');
+    row.classList.toggle('hidden', !showCodeRow);
+    if (showCodeRow) {
+      row.innerHTML =
+        '<button type="button" class="alpha-btn" onclick="appendCodePrefix(\'R\')">R</button>' +
+        '<button type="button" class="alpha-btn" onclick="appendCodePrefix(\'M\')">M</button>' +
+        '<button type="button" class="alpha-btn" onclick="appendCodePrefix(\'A\')">A</button>' +
+        '<button type="button" class="alpha-btn" onclick="appendCodePrefix(\'S\')">S</button>' +
+        '<button type="button" class="alpha-btn" onclick="appendCodePrefix(\'B\')">B</button>' +
+        '<button type="button" class="alpha-btn" onclick="appendCodePrefix(\'-\')">-</button>';
+    }
+    var azGrid = document.getElementById('az-grid');
+    if (azGrid && !azGrid.innerHTML) {
+      var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ-'.split('');
+      var html = '';
+      for (var i = 0; i < chars.length; i++) {
+        html += '<button type="button" class="az-btn" onclick="appendLotChar(\'' + chars[i] + '\')">' + chars[i] + '</button>';
+      }
+      azGrid.innerHTML = html;
+    }
+  }
+
+  function toggleLotAlphaMode() {
+    if (activeKeypadMode !== 'lot') return;
+    lotAlphaMode = !lotAlphaMode;
+    document.getElementById('keypad-num-area').classList.toggle('hidden', lotAlphaMode);
+    document.getElementById('keypad-az-area').classList.toggle('hidden', !lotAlphaMode);
+  }
+
+  function closeKeypad() {
+    activeKeypadMode = null;
+    lotAlphaMode = false;
+    document.getElementById('keypad-num-area').classList.remove('hidden');
+    document.getElementById('keypad-az-area').classList.add('hidden');
+    document.getElementById('shared-keypad').classList.add('hidden');
+  }
+
+  function appendCodePrefix(ch) {
+    if (activeKeypadMode !== 'code') return;
+    setManualCodeValue((document.getElementById('input-manual-code').value || '') + ch);
+  }
+
+  function appendLotChar(ch) {
+    if (activeKeypadMode !== 'lot') return;
+    lotDraftValue = (lotDraftValue + ch).toUpperCase().slice(0, 20);
+    document.getElementById('modal-lot-preview').textContent = lotDraftValue || '未入力';
+  }
+
+  function pressKey(digit) {
+    if (activeKeypadMode === 'batch') {
+      var cur = String(Number(document.getElementById('input-batches').value) || 0);
+      setBatchValue(cur === '0' ? digit : cur + digit);
+    } else if (activeKeypadMode === 'code') {
+      setManualCodeValue((document.getElementById('input-manual-code').value || '') + digit);
+    } else if (activeKeypadMode === 'lot') {
+      appendLotChar(digit);
+    }
+  }
+
+  function backspaceKeypadTarget() {
+    if (activeKeypadMode === 'batch') {
+      var cur = String(Number(document.getElementById('input-batches').value) || 0);
+      setBatchValue(cur.length > 1 ? cur.slice(0, -1) : '0');
+    } else if (activeKeypadMode === 'code') {
+      setManualCodeValue((document.getElementById('input-manual-code').value || '').slice(0, -1));
+    } else if (activeKeypadMode === 'lot') {
+      lotDraftValue = lotDraftValue.slice(0, -1);
+      document.getElementById('modal-lot-preview').textContent = lotDraftValue || '未入力';
+    }
+  }
+
+  function clearKeypadTarget() {
+    if (activeKeypadMode === 'batch') setBatchValue(0);
+    else if (activeKeypadMode === 'code') setManualCodeValue('');
+    else if (activeKeypadMode === 'lot') {
+      lotDraftValue = '';
+      document.getElementById('modal-lot-preview').textContent = '未入力';
+    }
+  }
+
+  function setManualCodeValue(val) {
+    var clean = String(val || '').toUpperCase();
+    document.getElementById('input-manual-code').value = clean;
+    var el = document.getElementById('manual-code-text');
+    el.textContent = clean || 'タップしてテンキーを開く';
+    el.style.color = clean ? 'var(--text)' : 'var(--muted)';
+    renderCodeSuggestions(clean);
+  }
+
+  function renderCodeSuggestions(query) {
+    var box = document.getElementById('suggest-box');
+    var list = document.getElementById('suggest-list');
+    var q = String(query || '').trim().toUpperCase();
+    var digitsOnly = q.replace(/\D/g, '');
+    var hasEnoughInput = (digitsOnly.length >= 3) || (q.length >= 3);
+
+    if (!hasEnoughInput || !db || !db.codeToName) {
+      box.classList.add('hidden'); list.innerHTML = ''; return;
+    }
+
+    var matches = [];
+    var codes = Object.keys(db.codeToName);
+    for (var i = 0; i < codes.length; i++) {
+      var code = codes[i];
+      var codeUpper = code.toUpperCase();
+      var codeDigits = codeUpper.replace(/\D/g, '');
+      var hit = (codeUpper.indexOf(q) !== -1) ||
+                (digitsOnly.length >= 3 && (codeDigits.indexOf(digitsOnly) !== -1 || codeUpper.endsWith(digitsOnly)));
+      if (hit) {
+        matches.push({ code: code, name: db.codeToName[code] });
+        if (matches.length >= 6) break;
+      }
+    }
+
+    if (matches.length === 0) { box.classList.add('hidden'); list.innerHTML = ''; return; }
+    var html = '';
+    for (var j = 0; j < matches.length; j++) {
+      var m = matches[j];
+      html += '<div class="suggest-item" onclick="selectSuggestedCode(\'' + m.code.replace(/'/g, '') + '\')">' +
+        '<strong>' + m.code + '</strong>' +
+        '<span style="color:var(--muted); margin-left:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + m.name + '</span>' +
+      '</div>';
+    }
+    list.innerHTML = html;
+    box.classList.remove('hidden');
+  }
+
+  function selectSuggestedCode(code) {
+    setManualCodeValue('');
+    closeKeypad();
+    handleScannedCode(code);
+  }
+
+  function getLotMap(plan) {
+    if (!plan) return {};
+    if (!plan.lotsByCode) plan.lotsByCode = {};
+    return plan.lotsByCode;
+  }
+
+  function openLotModal(item, batchNum, isReminder, isForce) {
+    lotTargetItem = { item: item, batchNum: batchNum, isReminder: !!isReminder, isForce: !!isForce };
+    var lotMap = getLotMap(currentPlanObj);
+    var key = (item.expectedCode || item.name).toUpperCase();
+    var existing = lotMap[key] || '';
+    lotDraftValue = existing;
+
+    document.getElementById('modal-lot-title').textContent =
+      isForce ? '⛔ 未記入ロットがあります（完了不可）' :
+      (isReminder ? '⚠️ 開始ロット未入力があります' : (existing ? '🔄 ロット切替' : '🏷️ ロット登録'));
+    document.getElementById('modal-lot-sub').innerHTML =
+      '<strong>' + item.name + '</strong>（バッチ ' + batchNum + '）<br>' +
+      (isForce ? '<span style="color:#dc2626; font-weight:bold;">全原料のロットを入力するまで完了できません。</span><br>' : '') +
+      '基本は数字（年月日）。英字はテンキー下の「A〜Z を入力する」で切替。';
+    document.getElementById('modal-lot-preview').textContent = lotDraftValue || '未入力';
+
+    document.getElementById('btn-lot-later').classList.toggle('hidden', !!isForce);
+
+    document.getElementById('modal-lot').classList.add('show');
+    openKeypad('lot');
+  }
+
+  function closeLotModal() {
+    if (lotTargetItem && lotTargetItem.isForce) return;
+    document.getElementById('modal-lot').classList.remove('show');
+    closeKeypad();
+    lotTargetItem = null;
+  }
+
+  function saveLotFromModal() {
+    if (!currentPlanObj || !lotTargetItem) return;
+    var val = String(lotDraftValue || '').trim().toUpperCase();
+    if (!val) { alert('ロットを入力してください。'); return; }
+
+    var item = lotTargetItem.item;
+    var batchNum = lotTargetItem.batchNum;
+    var key = (item.expectedCode || item.name).toUpperCase();
+    var lotMap = getLotMap(currentPlanObj);
+    var isSwitch = !!lotMap[key];
+    lotMap[key] = val;
+
+    var entry = {
+      planId: currentPlanObj.planId,
+      line: currentPlanObj.line,
+      equipment: getMixerForBatch(currentPlanObj.line, currentPlanObj.equipment, batchNum),
+      batch: batchNum,
+      product: currentPlanObj.product,
+      matCode: item.expectedCode || '',
+      matName: item.name,
+      lotNumber: val,
+      lotType: isSwitch ? '切替' : '開始'
+    };
+
+    document.getElementById('modal-lot').classList.remove('show');
+    closeKeypad();
+    lotTargetItem = null;
+
+    renderScanView(false);
+    showOkToast('🏷️ ' + item.name + ' ロット ' + val + '（' + entry.lotType + '）を保存');
+    if (!isDebugPlan(currentPlanObj)) {
+      saveLotInBackground(entry);
+    }
+    flushLotReminderQueue();
+  }
+
+  function queueBatch1MissingLots(st) {
+    if (st.currentBatch !== 1 || !currentPlanObj) return;
+    var lotMap = getLotMap(currentPlanObj);
+    var missing = [];
+    for (var i = 0; i < st.recipe.length; i++) {
+      var r = st.recipe[i];
+      var key = (r.expectedCode || r.name).toUpperCase();
+      if (!lotMap[key]) missing.push(r);
+    }
+    if (missing.length > 0) {
+      lotReminderQueue = missing;
+      flushLotReminderQueue();
+    }
+  }
+
+  function flushLotReminderQueue() {
+    if (lotReminderQueue.length === 0 || !currentPlanObj) return;
+    var lotMap = getLotMap(currentPlanObj);
+    var st = getPlanProgress(currentPlanObj);
+    var isFinalForce = (st.currentBatch === currentPlanObj.totalBatches) && st.isLastStepInBatch;
+    while (lotReminderQueue.length > 0) {
+      var nextMissing = lotReminderQueue.shift();
+      var key = (nextMissing.expectedCode || nextMissing.name).toUpperCase();
+      if (!lotMap[key]) {
+        stopCamera();
+        openLotModal(nextMissing, st.currentBatch, true, isFinalForce);
+        return;
+      }
+    }
+  }
+
+  function saveLotInBackground(entry) {
+    pendingSyncCount += 1;
+    updateSyncBadge();
+    if (IS_INSIDE_GAS) {
+      google.script.run
+        .withSuccessHandler(function() { pendingSyncCount = Math.max(0, pendingSyncCount - 1); updateSyncBadge(); })
+        .withFailureHandler(function(err) { pendingSyncCount = Math.max(0, pendingSyncCount - 1); updateSyncBadge(); alert('ロット保存エラー: ' + err.message); })
+        .appendLotFast(entry);
+    } else {
+      fetch(GAS_API_URL, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'appendLot', payload: entry })
+      })
+      .then(function() { pendingSyncCount = Math.max(0, pendingSyncCount - 1); updateSyncBadge(); })
+      .catch(function(err) { pendingSyncCount = Math.max(0, pendingSyncCount - 1); updateSyncBadge(); alert('ロット保存エラー: ' + err.message); });
+    }
+  }
+
+  function getMixerPairForLine(line) {
+    var l = String(line || '').trim().toUpperCase();
+    if (l.indexOf('AD') !== -1) return LINE_MIXER_PAIRS.AD;
+    if (l.indexOf('CWC') !== -1) return LINE_MIXER_PAIRS.CWC;
+    if (l.indexOf('P') !== -1) return LINE_MIXER_PAIRS.P;
+    return null;
+  }
+
+  function getMixerForBatch(line, startMixer, batchNum) {
+    var pair = getMixerPairForLine(line);
+    if (!pair) return startMixer;
+    var other = (pair[0] === startMixer) ? pair[1] : pair[0];
+    return (batchNum % 2 === 1) ? startMixer : other;
+  }
+
+  function showLoading(flag) { document.getElementById('loading').classList.toggle('show', flag); }
+
+  function showOkToast(message) {
+    var el = document.getElementById('ok-toast');
+    el.textContent = message;
+    el.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function() { el.classList.remove('show'); }, 2800);
+  }
+
+  function updateSyncBadge() {
+    var el = document.getElementById('sync-status');
+    if (pendingSyncCount > 0) {
+      el.textContent = '保存中(' + pendingSyncCount + ')';
+      el.classList.remove('hidden');
+    } else { el.classList.add('hidden'); }
+  }
+
+  function showView(id) {
+    ['view-home', 'view-new', 'view-scan'].forEach(function(v) {
+      document.getElementById(v).classList.toggle('hidden', v !== id);
+    });
+    document.getElementById('btn-home').classList.toggle('hidden', id === 'view-home');
+    closeKeypad();
+    if (id !== 'view-scan') stopCamera();
+  }
+
+  function goHome() { showView('view-home'); if (db) renderPlanList(); }
+
+  function reloadFromServer() {
+    showLoading(true);
+    if (IS_INSIDE_GAS) {
+      google.script.run
+        .withSuccessHandler(function(res) { db = res; renderPlanList(); showLoading(false); })
+        .withFailureHandler(function(err) { showLoading(false); document.getElementById('plan-list').innerHTML = '<div style="color:#dc2626;">読み込みエラー: ' + err.message + '</div>'; })
+        .getBootstrapData();
+    } else {
+      fetch(GAS_API_URL + '?action=bootstrap')
+        .then(function(r) { return r.json(); })
+        .then(function(res) { db = res; renderPlanList(); showLoading(false); })
+        .catch(function(err) { showLoading(false); document.getElementById('plan-list').innerHTML = '<div style="color:#dc2626;">読み込みエラー: ' + err.message + '</div>'; });
+    }
+  }
+
+  function getRecipe(plan) {
+    if (!plan) return [];
+    if (isDebugPlan(plan)) return DEBUG_RECIPE;
+    if (!db) return [];
+    return db.recipes[plan.line + '||' + plan.product] || [];
+  }
+
+  function renderPlanList() {
+    var el = document.getElementById('plan-list');
+    var plans = (db && db.recentPlans) ? db.recentPlans : [];
+    if (plans.length === 0) {
+      el.innerHTML = '<div style="color:var(--muted); text-align:center; padding:12px;">登録された生産計画はありません。</div>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < plans.length; i++) {
+      var p = plans[i];
+      var rLen = getRecipe(p).length;
+      var totalReq = rLen * p.totalBatches;
+      var isDone = rLen > 0 && p.okCount >= totalReq;
+      var curBatch = rLen > 0 ? Math.min(Math.floor(p.okCount / rLen) + 1, p.totalBatches) : 1;
+      var curMixer = getMixerForBatch(p.line, p.equipment, curBatch);
+      html += '<div class="plan-item" onclick="openPlan(\'' + p.planId + '\')">' +
+        '<div class="plan-top">' +
+          '<span style="font-weight:bold;">' + p.line + ' ／ ' + (isDone ? ('開始:' + p.equipment) : ('現在:' + curMixer)) + '</span>' +
+          '<span class="badge ' + (isDone ? 'badge-green' : 'badge-blue') + '">' +
+            (isDone ? '✅ 完了' : ('バッチ ' + curBatch + '/' + p.totalBatches)) +
+          '</span>' +
+        '</div>' +
+        '<div style="font-size:1rem; font-weight:bold; margin-bottom:4px;">' + p.product + '</div>' +
+        '<div style="font-size:0.8rem; color:var(--muted);">開始: ' + p.startTime + '（進捗: ' + p.okCount + '/' + totalReq + '）</div>' +
+      '</div>';
+    }
+    el.innerHTML = html;
+  }
+
+  function openNewPlan() {
+    if (!db) return;
+    selectedLine = ''; selectedEquip = '';
+    var lineHtml = '';
+    for (var i = 0; i < db.lines.length; i++) {
+      var l = db.lines[i];
+      lineHtml += '<div class="chip" onclick="selectLine(\'' + l + '\', this)">' + l + '</div>';
+    }
+    document.getElementById('line-chips').innerHTML = lineHtml;
+    document.getElementById('equip-chips').innerHTML = '<div class="hint-text">先にライン名を選んでください</div>';
+    document.getElementById('mixer-pair-hint').classList.add('hidden');
+    document.getElementById('select-product').innerHTML = '<option value="">先にライン名を選んでください</option>';
+    setBatchValue(0);
+    showView('view-new');
+  }
+
+  function selectLine(line, el) {
+    selectedLine = line;
+    var chips = document.querySelectorAll('#line-chips .chip');
+    for (var i = 0; i < chips.length; i++) chips[i].classList.remove('active');
+    el.classList.add('active');
+    var mixers = getMixerPairForLine(line) || db.equipments;
+    selectedEquip = mixers[0] || '';
+    var eqHtml = '';
+    for (var j = 0; j < mixers.length; j++) {
+      eqHtml += '<div class="chip ' + (j === 0 ? 'active' : '') + '" onclick="selectEquip(\'' + mixers[j] + '\', this)">' + mixers[j] + '</div>';
+    }
+    document.getElementById('equip-chips').innerHTML = eqHtml;
+    updateMixerPairHint();
+    var products = (db.lineProducts[line] || []).slice();
+    if (String(line).toUpperCase().indexOf('AD') !== -1 && products.indexOf(DEBUG_PRODUCT_NAME) === -1) {
+      products.unshift(DEBUG_PRODUCT_NAME);
+    }
+    var pHtml = '<option value="">製品を選んでください</option>';
+    for (var k = 0; k < products.length; k++) pHtml += '<option value="' + products[k] + '">' + products[k] + '</option>';
+    document.getElementById('select-product').innerHTML = pHtml;
+  }
+
+  function selectEquip(eq, el) {
+    selectedEquip = eq;
+    var chips = document.querySelectorAll('#equip-chips .chip');
+    for (var i = 0; i < chips.length; i++) chips[i].classList.remove('active');
+    el.classList.add('active');
+    updateMixerPairHint();
+  }
+
+  function updateMixerPairHint() {
+    var hint = document.getElementById('mixer-pair-hint');
+    if (!selectedLine || !selectedEquip) { hint.classList.add('hidden'); return; }
+    var second = getMixerForBatch(selectedLine, selectedEquip, 2);
+    hint.textContent = '※ 1バッチ目：' + selectedEquip + ' → 2バッチ目：' + second + ' → 3バッチ目：' + selectedEquip + ' … と自動で切り替わります';
+    hint.classList.remove('hidden');
+  }
+
+  function submitNewPlan() {
+    var product = document.getElementById('select-product').value;
+    var batches = Number(document.getElementById('input-batches').value);
+    if (!selectedLine || !selectedEquip || !product) { alert('ライン名・開始ミキサー・製品名をすべて選んでください。'); return; }
+    if (!batches || batches < 1) { alert('予定バッチ数は1以上を入力してください（↑↓・プリセット・テンキーで選択）。'); return; }
+    var payload = { line: selectedLine, equipment: selectedEquip, product: product, totalBatches: batches };
+
+    if (String(selectedLine).toUpperCase().indexOf('AD') !== -1 && product === DEBUG_PRODUCT_NAME) {
+      var dbgPlan = {
+        planId: 'DEBUG-' + Date.now(),
+        startTime: nowShortTime(),
+        line: selectedLine,
+        equipment: selectedEquip,
+        product: DEBUG_PRODUCT_NAME,
+        totalBatches: batches,
+        recipeCount: DEBUG_RECIPE.length,
+        okCount: 0,
+        recentLogs: [],
+        lotsByCode: {}
+      };
+      db.recentPlans.unshift(dbgPlan);
+      currentPlanObj = dbgPlan;
+      renderScanView(false);
+      showView('view-scan');
+      showOkToast('🧪 デバッグモード開始（DBG001 / DBG002・シート未保存）');
+      return;
+    }
+
+    showLoading(true);
+    if (IS_INSIDE_GAS) {
+      google.script.run
+        .withSuccessHandler(function(newPlan) {
+          showLoading(false); newPlan.lotsByCode = {}; db.recentPlans.unshift(newPlan); currentPlanObj = newPlan;
+          renderScanView(false); showView('view-scan');
+        })
+        .withFailureHandler(function(err) { showLoading(false); alert('登録エラー: ' + err.message); })
+        .createPlanFast(payload);
+    } else {
+      fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'createPlan', payload: payload }) })
+      .then(function(r) { return r.json(); })
+      .then(function(newPlan) {
+        showLoading(false); newPlan.lotsByCode = {}; db.recentPlans.unshift(newPlan); currentPlanObj = newPlan;
+        renderScanView(false); showView('view-scan');
+      })
+      .catch(function(err) { showLoading(false); alert('登録エラー: ' + err.message); });
+    }
+  }
+
+  function openPlan(planId) {
+    for (var i = 0; i < db.recentPlans.length; i++) {
+      if (db.recentPlans[i].planId === planId) {
+        currentPlanObj = db.recentPlans[i];
+        if (!currentPlanObj.lotsByCode) currentPlanObj.lotsByCode = {};
+        renderScanView(false); showView('view-scan'); return;
+      }
+    }
+  }
+
+  function getPlanProgress(plan) {
+    var recipe = getRecipe(plan);
+    var rLen = recipe.length;
+    var totalReq = rLen * plan.totalBatches;
+    var isCompleted = rLen > 0 && plan.okCount >= totalReq;
+    var currentBatch = isCompleted ? plan.totalBatches : (rLen > 0 ? Math.floor(plan.okCount / rLen) + 1 : 1);
+    var stepIndex = isCompleted ? rLen : (rLen > 0 ? (plan.okCount % rLen) : 0);
+    var currentMixer = getMixerForBatch(plan.line, plan.equipment, currentBatch);
+    var nextBatchMixer = getMixerForBatch(plan.line, plan.equipment, currentBatch + 1);
+    return {
+      recipe: recipe, rLen: rLen, isCompleted: isCompleted, currentBatch: currentBatch,
+      stepIndex: stepIndex, currentMixer: currentMixer, nextBatchMixer: nextBatchMixer,
+      isLastStepInBatch: !isCompleted && rLen > 0 && (stepIndex === rLen - 1),
+      nextItem: isCompleted ? null : recipe[stepIndex]
+    };
+  }
+
+  function renderScanView(batchSwitched) {
+    var p = currentPlanObj;
+    var st = getPlanProgress(p);
+    var lotMap = getLotMap(p);
+
+    document.getElementById('sc-line-eq').textContent = p.line + ' ／ ' + st.currentMixer + (isDebugPlan(p) ? ' [DEBUG]' : '');
+    document.getElementById('sc-batch-info').textContent = 'バッチ ' + st.currentBatch + ' / ' + p.totalBatches;
+    document.getElementById('sc-product').textContent = p.product;
+
+    var swBanner = document.getElementById('batch-switched-banner');
+    swBanner.classList.toggle('hidden', !batchSwitched);
+    if (batchSwitched) {
+      document.getElementById('batch-switched-text').textContent =
+        '前のバッチ完了！バッチ ' + st.currentBatch + '（' + st.currentMixer + '）の1番目です。';
+    }
+
+    document.getElementById('last-step-banner').classList.toggle('hidden', !st.isLastStepInBatch);
+    if (st.isLastStepInBatch) {
+      document.getElementById('last-step-text').textContent = (st.currentBatch < p.totalBatches)
+        ? ('このバッチの最後の原料です！スキャン後はバッチ ' + (st.currentBatch + 1) + '（' + st.nextBatchMixer + '）へ進みます。')
+        : 'これが全バッチの最後の原料です！';
+    }
+
+    document.getElementById('next-target-area').classList.toggle('hidden', st.isCompleted);
+    document.getElementById('completed-area').classList.toggle('hidden', !st.isCompleted);
+    document.getElementById('scan-control-card').classList.toggle('hidden', st.isCompleted);
+
+    if (!st.isCompleted && st.nextItem) {
+      document.getElementById('sc-next-step').textContent = st.nextItem.step + ' / ' + st.rLen;
+      document.getElementById('sc-next-name').textContent = st.nextItem.name;
+      document.getElementById('sc-next-amount').textContent = st.nextItem.amountG.toLocaleString();
+      document.getElementById('sc-next-code').textContent = st.nextItem.expectedCode || '未設定';
+    }
+
+    var missingCount = 0;
+    var rHtml = '';
+    for (var i = 0; i < st.recipe.length; i++) {
+      var item = st.recipe[i];
+      var isOk = i < (st.isCompleted ? st.rLen : st.stepIndex);
+      var isNext = !st.isCompleted && i === st.stepIndex;
+      var key = (item.expectedCode || item.name).toUpperCase();
+      var lotVal = lotMap[key] || '';
+      if (!lotVal) missingCount++;
+
+      rHtml += '<div class="recipe-row ' + (isOk ? 'is-ok' : (isNext ? 'is-next' : '')) + '" onclick=\'openLotModal(' + JSON.stringify(item) + ', ' + st.currentBatch + ', false, false)\'>' +
+        '<div class="recipe-left">' +
+          '<div class="recipe-num">' + item.step + '</div>' +
+          '<div class="recipe-name">' + (isOk ? '✅ ' : (isNext ? '👉 ' : '')) + item.name + '</div>' +
+        '</div>' +
+        '<span class="recipe-lot-chip ' + (lotVal ? 'lot-set' : 'lot-missing') + '">' + (lotVal ? ('L:' + lotVal) : '未登録') + '</span>' +
+        '<div class="recipe-amount">' + item.amountG.toLocaleString() + ' g</div>' +
+      '</div>';
+    }
+    document.getElementById('recipe-list').innerHTML = rHtml;
+
+    var badge = document.getElementById('lot-missing-badge');
+    if (missingCount > 0) {
+      badge.textContent = 'ロット未登録 ' + missingCount + '件';
+      badge.classList.remove('hidden');
+    } else { badge.classList.add('hidden'); }
+
+    var lList = document.getElementById('log-list');
+    if (!p.recentLogs || p.recentLogs.length === 0) {
+      lList.innerHTML = '<div style="color:var(--muted); font-size:0.9rem;">まだ照合履歴はありません。</div>';
+    } else {
+      var lHtml = '';
+      for (var j = 0; j < p.recentLogs.length; j++) {
+        var l = p.recentLogs[j];
+        lHtml += '<div class="recipe-row" style="cursor:default;">' +
+          '<div class="recipe-left">' +
+            '<span class="badge ' + (l.result === 'OK' ? 'badge-green' : 'badge-red') + '">' + l.result + '</span>' +
+            '<span style="font-size:0.9rem;">バッチ' + l.batch + ' ／ <strong>' + l.code + '</strong></span>' +
+          '</div>' +
+          '<div style="font-size:0.8rem; color:var(--muted);">' + String(l.time || '').slice(11) + '</div>' +
+        '</div>';
+      }
+      lList.innerHTML = lHtml;
+    }
+  }
+
+  function submitManualCode() {
+    var code = String(document.getElementById('input-manual-code').value || '').trim();
+    if (!code) return;
+    setManualCodeValue('');
+    closeKeypad();
+    handleScannedCode(code);
+  }
+
+  function nowShortTime() {
+    var d = new Date();
+    return '0000/00/00 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  function handleScannedCode(rawCode) {
+    if (!currentPlanObj) return;
+    var st = getPlanProgress(currentPlanObj);
+    if (st.isCompleted || !st.nextItem) return;
+
+    var code = String(rawCode).trim();
+    var scannedUpper = code.toUpperCase();
+    var expectedUpper = String(st.nextItem.expectedCode || '').toUpperCase();
+
+    if (expectedUpper && scannedUpper === expectedUpper) {
+      var isFinalAction = (st.currentBatch === currentPlanObj.totalBatches) && st.isLastStepInBatch;
+      if (isFinalAction) {
+        var lotMap = getLotMap(currentPlanObj);
+        var missingAll = [];
+        for (var m = 0; m < st.recipe.length; m++) {
+          var r = st.recipe[m];
+          var rKey = (r.expectedCode || r.name).toUpperCase();
+          if (!lotMap[rKey]) missingAll.push(r);
+        }
+        if (missingAll.length > 0) {
+          playTone('ng');
+          stopCamera();
+          lotReminderQueue = missingAll;
+          var firstMissing = lotReminderQueue.shift();
+          openLotModal(firstMissing, st.currentBatch, true, true);
+          return;
+        }
+      }
+
+      playTone('ok');
+      var prevBatch = st.currentBatch;
+      var usedMixer = st.currentMixer;
+      var itemName = st.nextItem.name;
+
+      currentPlanObj.okCount += 1;
+      currentPlanObj.recentLogs.unshift({ time: nowShortTime(), batch: prevBatch, code: code, result: 'OK' });
+      var nextSt = getPlanProgress(currentPlanObj);
+      var batchSwitched = !nextSt.isCompleted && nextSt.currentBatch > prevBatch;
+      renderScanView(batchSwitched);
+
+      showOkToast('✅ バッチ' + prevBatch + '（' + usedMixer + '）' + itemName + ' 照合OK');
+
+      if (!isDebugPlan(currentPlanObj)) {
+        saveLogInBackground({
+          line: currentPlanObj.line, equipment: usedMixer, batch: prevBatch,
+          product: currentPlanObj.product, scannedCode: code, result: 'OK',
+          ngNote: '', planId: currentPlanObj.planId
+        });
+      }
+
+      if (prevBatch === 1) {
+        queueBatch1MissingLots(nextSt);
+      }
+    } else {
+      playTone('ng');
+      stopCamera();
+      var scannedName = (db && db.codeToName && db.codeToName[scannedUpper]) || 'マスタ未登録の原料';
+      pendingNgData = {
+        line: currentPlanObj.line, equipment: st.currentMixer, batch: st.currentBatch,
+        product: currentPlanObj.product, scannedCode: code, result: 'NG',
+        ngNote: '対象:' + st.nextItem.name + '(' + expectedUpper + ') / スキャン:' + code,
+        planId: currentPlanObj.planId
+      };
+      document.getElementById('modal-ng-diff').innerHTML =
+        '<div style="margin-bottom:8px;"><strong>対象原料（' + st.currentMixer + '）：</strong><br>' + st.nextItem.name + '（' + (expectedUpper || '未設定') + '）</div>' +
+        '<div style="color:var(--ng);"><strong>スキャンした原料：</strong><br>' + scannedName + '（' + code + '）</div>';
+      document.getElementById('modal-ng').classList.add('show');
+    }
+  }
+
+  function confirmAndLogNg() {
+    var modal = document.getElementById('modal-ng');
+    if (modal) modal.classList.remove('show');
+    try {
+      if (!pendingNgData) return;
+      var data = pendingNgData;
+      pendingNgData = null;
+      if (currentPlanObj) {
+        if (!currentPlanObj.recentLogs) currentPlanObj.recentLogs = [];
+        currentPlanObj.recentLogs.unshift({ time: nowShortTime(), batch: data.batch, code: data.scannedCode, result: 'NG' });
+        renderScanView(false);
+      }
+      if (!isDebugPlan(currentPlanObj)) {
+        saveLogInBackground(data);
+      }
+    } catch (e) { console.error(e); }
+  }
+
+  function saveLogInBackground(entry) {
+    pendingSyncCount += 1; updateSyncBadge();
+    if (IS_INSIDE_GAS) {
+      google.script.run
+        .withSuccessHandler(function() { pendingSyncCount = Math.max(0, pendingSyncCount - 1); updateSyncBadge(); })
+        .withFailureHandler(function(err) { pendingSyncCount = Math.max(0, pendingSyncCount - 1); updateSyncBadge(); alert('シート保存エラー: ' + err.message); })
+        .appendLogFast(entry);
+    } else {
+      fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'appendLog', payload: entry }) })
+      .then(function() { pendingSyncCount = Math.max(0, pendingSyncCount - 1); updateSyncBadge(); })
+      .catch(function(err) { pendingSyncCount = Math.max(0, pendingSyncCount - 1); updateSyncBadge(); alert('シート保存エラー: ' + err.message); });
+    }
+  }
+
+  function toggleCamera() { if (isCameraRunning) stopCamera(); else startCamera(); }
+
+  function startCamera() {
+    var reader = document.getElementById('reader');
+    reader.classList.remove('hidden');
+    if (!html5Qrcode) html5Qrcode = new Html5Qrcode("reader");
+    html5Qrcode.start(
+      { facingMode: "environment" },
+      { fps: 12, qrbox: { width: 220, height: 220 } },
+      function(decodedText) {
+        if (scanCooldown) return;
+        scanCooldown = true;
+        handleScannedCode(decodedText);
+        setTimeout(function() { scanCooldown = false; }, 1500);
+      },
+      function() {}
+    ).then(function() {
+      isCameraRunning = true;
+      document.getElementById('btn-toggle-cam').textContent = '⏹️ カメラを停止';
+    }).catch(function() {
+      reader.classList.add('hidden');
+      alert('この画面（Google Apps Script内）ではカメラが制限されています。GitHub Pagesなどの通常URLから開くとカメラが使えます。');
+    });
+  }
+
+  function stopCamera() {
+    if (html5Qrcode && isCameraRunning) {
+      html5Qrcode.stop().then(function() {
+        isCameraRunning = false;
+        document.getElementById('reader').classList.add('hidden');
+        document.getElementById('btn-toggle-cam').textContent = '📷 カメラを起動してスキャン';
+      }).catch(function() { isCameraRunning = false; });
+    }
+  }
+
+  function playTone(type) {
+    try {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      if (type === 'ok') {
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.setValueAtTime(1174, ctx.currentTime + 0.08);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        osc.start(); osc.stop(ctx.currentTime + 0.18);
+      } else {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(220, ctx.currentTime);
+        gain.gain.setValueAtTime(0.2, ctx.currentTime);
+        osc.start(); osc.stop(ctx.currentTime + 0.4);
+      }
+    } catch (e) {}
+  }
+</script>
+</body>
+</html>
